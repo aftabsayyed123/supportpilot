@@ -1,0 +1,9 @@
+.venv/
+.env
+.git/
+.idea/
+__pycache__/
+.pytest_cache/
+data/handoffs.csv
+n8n/
+*.pyc*.sqlite

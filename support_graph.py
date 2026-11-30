@@ -2,6 +2,7 @@ import csv
 import operator
 import os
 import re
+import sqlite3
 import uuid
 from datetime import datetime, timezone
 from pathlib import Path
@@ -10,6 +11,7 @@ from typing import Annotated, Literal, TypedDict
 import httpx
 from dotenv import load_dotenv
 from langgraph.checkpoint.memory import InMemorySaver
+from langgraph.checkpoint.sqlite import SqliteSaver
 from langgraph.graph import END, START, StateGraph
 from langgraph.types import Command, interrupt
 from openai import OpenAI
@@ -23,7 +25,7 @@ client = OpenAI()
 MODEL = os.getenv("MODEL", "gpt-4o-mini")
 PLANNER_HISTORY = 6
 
-HANDOFF_LOG = Path("data/handoffs.csv")
+HANDOFF_LOG = Path(os.getenv("HANDOFF_LOG", "data/handoffs.csv"))
 LOG_FIELDS = ["created_at", "ticket_id", "customer_id", "email", "customer_message", "review_action", "reply_sent"]
 EMAIL_PATTERN = re.compile(r"[\w.+-]+@[\w-]+\.[\w.-]+")
 
@@ -320,7 +322,15 @@ def pick_next(state: SupportState) -> list[str] | str:
     return targets or "handoff"
 
 
-def build_graph():
+def make_checkpointer(path: str | None = None):
+    if not path:
+        return InMemorySaver()
+    Path(path).parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path, check_same_thread=False)
+    return SqliteSaver(connection)
+
+
+def build_graph(checkpointer=None):
     builder = StateGraph(SupportState)
 
     builder.add_node("planner", planner)
@@ -344,10 +354,12 @@ def build_graph():
     builder.add_edge("handoff", "create_ticket")
     builder.add_edge("create_ticket", END)
 
-    return builder.compile(checkpointer=InMemorySaver())
+    if checkpointer is None:
+        checkpointer = InMemorySaver()
+    return builder.compile(checkpointer=checkpointer)
 
 
-graph = build_graph()
+graph = build_graph(make_checkpointer(os.getenv("CHECKPOINT_DB")))
 
 TURN_RESET = {
     "trace": None,

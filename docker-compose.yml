@@ -1,0 +1,31 @@
+services:
+  api:
+    build: .
+    image: supportpilot:compose
+    ports:
+      - "8000:8000"
+    env_file: .env
+    environment:
+      QDRANT_URL: http://qdrant:6333
+      TICKET_WEBHOOK_URL: http://host.docker.internal:5678/webhook/supportpilot-ticket
+      CHECKPOINT_DB: /app/state/checkpoints.sqlite
+      HANDOFF_LOG: /app/state/handoffs.csv
+    volumes:
+      - api_state:/app/state
+    depends_on:
+      - qdrant
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    restart: unless-stopped
+
+  qdrant:
+    image: qdrant/qdrant:v1.15.4
+    ports:
+      - "127.0.0.1:6333:6333"
+    volumes:
+      - qdrant_data:/qdrant/storage
+    restart: unless-stopped
+
+volumes:
+  api_state:
+  qdrant_data:
