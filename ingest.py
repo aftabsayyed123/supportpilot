@@ -1,4 +1,5 @@
 import uuid
+import os
 from pathlib import Path
 
 from dotenv import load_dotenv
@@ -14,7 +15,7 @@ EMBEDDING_MODEL = "text-embedding-3-small"
 VECTOR_SIZE = 1536
 
 openai_client = OpenAI()
-qdrant = QdrantClient(url="http://127.0.0.1:6333")
+qdrant = QdrantClient(url=os.getenv("QDRANT_URL", "http://127.0.0.1:6333"))
 
 
 def split_into_chunks(text: str, source: str) -> list[dict]:
