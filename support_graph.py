@@ -172,7 +172,7 @@ def find_email(messages: list[dict]) -> str | None:
 
 def join_sentences(first: str, second: str) -> str:
     first = first.strip()
-    if first and first[-1] not in ".!?":
+    if first and first[-1] not in ".!?,":
         first += "."
     return f"{first} {second}"
 
