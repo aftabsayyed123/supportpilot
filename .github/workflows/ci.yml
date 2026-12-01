@@ -1,0 +1,63 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+env:
+  OPENAI_API_KEY: sk-test-not-a-real-key
+  SUPPORTPILOT_API_KEY: ci-test-key
+
+jobs:
+  test:
+    name: Tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Run tests
+        run: pytest -q
+
+  docker:
+    name: Docker image
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - name: Check out the code
+        uses: actions/checkout@v4
+
+      - name: Build the image
+        run: docker build -t supportpilot:ci .
+
+      - name: Run tests inside the image
+        run: docker run --rm -e OPENAI_API_KEY -e SUPPORTPILOT_API_KEY supportpilot:ci pytest -q
+
+      - name: Smoke test the container
+        run: |
+          docker run -d --name api -p 8000:8000 -e OPENAI_API_KEY -e SUPPORTPILOT_API_KEY supportpilot:ci
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://127.0.0.1:8000/health; then
+              echo " API is healthy"
+              exit 0
+            fi
+            sleep 2
+          done
+          echo "API did not become healthy. Logs:"
+          docker logs api
+          exit 1
