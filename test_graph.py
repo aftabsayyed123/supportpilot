@@ -157,3 +157,5 @@ def test_join_sentences_adds_missing_full_stop():
     assert sg.join_sentences("Sorry", "Next.") == "Sorry. Next."
     assert sg.join_sentences("Sorry!", "Next.") == "Sorry! Next."
     assert sg.join_sentences("Sorry.  ", "Next.") == "Sorry. Next."
+    assert sg.join_sentences("Thanks,", "Next.") == "Thanks,. Next."
+    assert sg.join_sentences("Thanks,", "Next.") == "Thanks,. Next."
