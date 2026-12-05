@@ -7,6 +7,8 @@ from openai import OpenAI
 from qdrant_client import QdrantClient
 from qdrant_client.models import Distance, PointStruct, VectorParams
 
+from usage import log_usage
+
 load_dotenv()
 
 KNOWLEDGE_DIR = Path("knowledge")
@@ -37,6 +39,7 @@ def split_into_chunks(text: str, source: str) -> list[dict]:
 
 def embed(texts: list[str]) -> list[list[float]]:
     response = openai_client.embeddings.create(model=EMBEDDING_MODEL, input=texts)
+    log_usage(response, "embed")
     return [item.embedding for item in response.data]
 
 

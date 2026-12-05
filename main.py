@@ -7,8 +7,12 @@ from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedR
 
 from support_graph import pending_review, resume_review, run_turn
 
+import logging
 import os
+import re
 import secrets
+import time
+import uuid
 
 from dotenv import load_dotenv
 from fastapi import Depends, FastAPI, HTTPException, Security
@@ -17,7 +21,9 @@ from pydantic import BaseModel, Field
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from classify import EmailClassification, classify_email
+from logging_setup import setup_logging
 from rag import Answer, answer_question
+from usage import start_request_usage
 
 load_dotenv()
 API_KEY = os.getenv("SUPPORTPILOT_API_KEY")
@@ -172,3 +178,40 @@ def submit_review(customer_id: str, decision: ReviewRequest):
         raise HTTPException(status_code=404, detail="No review is waiting for this customer.")
     result = resume_review(customer_id, decision.model_dump())
     return to_chat_response(result)
+
+
+# ---------- request logging ----------
+
+setup_logging(os.getenv("LOG_LEVEL", "INFO"))
+request_logger = logging.getLogger("supportpilot.request")
+SAFE_REQUEST_ID = re.compile(r"^[\w-]{1,64}$")
+QUIET_PATHS = {"/health"}
+
+
+@app.middleware("http")
+async def log_requests(request, call_next):
+    incoming_id = request.headers.get("X-Request-ID", "")
+    request_id = incoming_id if SAFE_REQUEST_ID.match(incoming_id) else uuid.uuid4().hex[:12]
+    totals = start_request_usage()
+    started = time.perf_counter()
+
+    try:
+        response = await call_next(request)
+    except Exception:
+        request_logger.exception("request_failed", extra={
+            "request_id": request_id, "method": request.method, "path": request.url.path,
+        })
+        raise
+
+    duration_ms = round((time.perf_counter() - started) * 1000)
+    response.headers["X-Request-ID"] = request_id
+    level = logging.DEBUG if request.url.path in QUIET_PATHS else logging.INFO
+    request_logger.log(level, "request_done", extra={
+        "request_id": request_id,
+        "method": request.method,
+        "path": request.url.path,
+        "status": response.status_code,
+        "duration_ms": duration_ms,
+        **totals,
+    })
+    return response

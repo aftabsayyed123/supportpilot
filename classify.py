@@ -5,6 +5,8 @@ from typing import Literal
 from openai import OpenAI
 from dotenv import load_dotenv
 from pydantic import BaseModel,Field,ValidationError
+
+from usage import log_usage
 load_dotenv()
 client=OpenAI()
 MODEL=os.getenv("MODEL","gpt-4o-mini")
@@ -35,6 +37,7 @@ def classify_email(email_text:str) -> EmailClassification | None:
             {"role": "user", "content": email_text},
         ],
     )
+    log_usage(response, "classify")
 
     choice=response.choices[0]
     if choice.finish_reason != "stop":

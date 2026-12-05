@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from pydantic import BaseModel, Field, ValidationError
 
 from ingest import COLLECTION, embed, openai_client, qdrant
+from usage import log_usage
 
 load_dotenv()
 MODEL = os.getenv("MODEL", "gpt-4o-mini")
@@ -122,6 +123,7 @@ def answer_question(question: str) -> Answer | None:
             },
         ],
     )
+    log_usage(response, "rag")
 
     choice = response.choices[0]
     if choice.finish_reason != "stop":

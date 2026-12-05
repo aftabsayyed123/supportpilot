@@ -5,6 +5,7 @@ from dotenv import load_dotenv
 from openai import OpenAI
 
 from tools import TOOL_FUNCTIONS, TOOLS
+from usage import log_usage
 
 load_dotenv()
 client = OpenAI()
@@ -47,6 +48,7 @@ def chat(history: list[dict]) -> str:
             tools=TOOLS,
             temperature=0,
         )
+        log_usage(response, "agent")
         message = response.choices[0].message
 
         if not message.tool_calls:

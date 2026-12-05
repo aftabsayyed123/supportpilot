@@ -1,4 +1,5 @@
 import csv
+import logging  # NEW
 import operator
 import os
 import re
@@ -19,9 +20,11 @@ from pydantic import BaseModel, Field, ValidationError
 
 import agent
 import rag
+from usage import log_usage  # NEW
 
 load_dotenv()
 client = OpenAI()
+logger = logging.getLogger("supportpilot.tickets")  # NEW
 MODEL = os.getenv("MODEL", "gpt-4o-mini")
 PLANNER_HISTORY = 6
 
@@ -126,6 +129,7 @@ def plan_turn(messages: list[dict]) -> Plan:
         temperature=0,
         messages=[{"role": "system", "content": PLANNER_PROMPT}, *messages[-PLANNER_HISTORY:]],
     )
+    log_usage(response, "planner")  # NEW
     return parse_plan(response.choices[0].message.content)
 
 
@@ -135,6 +139,7 @@ def draft_text(messages: list[dict]) -> str:
         temperature=0.3,
         messages=[{"role": "system", "content": DRAFT_PROMPT}, *messages[-PLANNER_HISTORY:]],
     )
+    log_usage(response, "draft")  # NEW
     return response.choices[0].message.content or HANDOFF_REPLY
 
 
@@ -152,6 +157,7 @@ def combine_answers(question: str, order_answer: str, policy_answer: str) -> str
             },
         ],
     )
+    log_usage(response, "combine")  # NEW
     return response.choices[0].message.content or f"{order_answer}\n\n{policy_answer}"
 
 
@@ -200,13 +206,19 @@ def send_to_webhook(row: dict) -> bool:
         response.raise_for_status()
         return True
     except httpx.HTTPError as error:
-        print(f"WARNING: ticket {row['ticket_id']} was not sent to n8n: {error}")
+        logger.warning("ticket_webhook_failed", extra={"ticket_id": row["ticket_id"], "error": str(error)})  # CHANGED
         return False
 
 
 def log_handoff(row: dict) -> None:
     write_csv(row)
-    send_to_webhook(row)
+    sent = send_to_webhook(row)  # CHANGED
+    logger.info("ticket_created", extra={  # NEW
+        "ticket_id": row["ticket_id"],
+        "review_action": row["review_action"],
+        "has_email": bool(row["email"]),
+        "sent_to_n8n": sent,
+    })
 
 
 def latest_question(state: SupportState) -> str:
