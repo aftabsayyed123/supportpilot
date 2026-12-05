@@ -22,7 +22,7 @@ from rag import Answer, answer_question
 load_dotenv()
 API_KEY = os.getenv("SUPPORTPILOT_API_KEY")
 
-app = FastAPI(title="SupportPilot API", version="0.5.0")
+app = FastAPI(title="SupportPilot API", version="0.6.0")
 
 api_key_header = APIKeyHeader(name="X-API-Key", auto_error=False)
 
