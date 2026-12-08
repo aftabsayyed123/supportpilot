@@ -4,6 +4,10 @@ AI customer-support agent for a demo e-commerce store (NovaCart), rebuilt in Pyt
 It answers policy questions from a knowledge base, looks up orders securely, escalates upset customers to a human
 reviewer, and logs every ticket to Google Sheets through n8n.
 
+**[▶ Try the live demo](https://54-206-181-199.sslip.io/demo/)** · deployed with Docker Compose and Caddy HTTPS
+
+![SupportPilot live demo](docs/images/supportpilot-demo.png)
+
 ## What it does
 - **Plans each message** with a LangGraph agent: order lookup, policy question, both in parallel, or escalation
 - **Answers policy questions with RAG** over help-centre docs in Qdrant, citing sources, with a score threshold and a safe handoff when the docs don't cover the question
@@ -31,7 +35,7 @@ flowchart LR
 Python owns the AI logic; n8n owns channels and integrations.
 
 ## Tech
-Python 3.14 · OpenAI API · LangGraph · FastAPI · Pydantic · Qdrant · n8n · Docker · pytest
+Python 3.14 · OpenAI API · LangGraph · FastAPI · Pydantic · Qdrant · n8n · Docker Compose · Caddy · GitHub Actions · pytest
 
 ## API
 | Method | Path | Purpose |
@@ -107,7 +111,7 @@ Exports are in `n8n/`:
 - [x] LangGraph agent with memory and human review
 - [x] Tickets to Google Sheets via n8n
 - [x] Docker
-- [ ] Docker Compose (API + n8n + Qdrant)
-- [ ] CI with GitHub Actions
-- [ ] Cloud deployment
-- [ ] Monitoring and cost tracking
+- [x] Docker Compose (API + Qdrant) with persistent memory
+- [x] CI with GitHub Actions (tests, Docker build, smoke test)
+- [x] Cloud deployment with Caddy HTTPS and a public demo page with rate limits
+- [x] Structured logging, AI cost tracking, log rotation and backups
