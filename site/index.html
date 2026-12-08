@@ -1,0 +1,270 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SupportPilot Demo</title>
+<style>
+  :root {
+    --bg: #f5f7fa; --card: #ffffff; --ink: #1f2430; --muted: #5b6272; --line: #dde3ea;
+    --brand: #2f5d8a; --brand-ink: #ffffff; --bot: #eef3f9; --you: #2f5d8a;
+    --warn-bg: #fff4e5; --warn: #9a5b00; --ok-bg: #e7f5ec; --ok: #2e7d4f;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #12151b; --card: #1a1f27; --ink: #e8ecf2; --muted: #9aa4b2; --line: #2b323d;
+      --brand: #6c9fd6; --brand-ink: #0d1117; --bot: #222a35; --you: #3b6ea3;
+      --warn-bg: #3a2c12; --warn: #f0b44c; --ok-bg: #173323; --ok: #6fcf97;
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--ink);
+         font: 15px/1.5 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  header { max-width: 1100px; margin: 0 auto; padding: 24px 16px 8px; }
+  header h1 { margin: 0 0 4px; font-size: 22px; }
+  header p { margin: 0; color: var(--muted); }
+  .grid { max-width: 1100px; margin: 0 auto; padding: 16px; display: grid; gap: 16px;
+          grid-template-columns: 1.3fr 1fr; }
+  @media (max-width: 820px) { .grid { grid-template-columns: 1fr; } }
+  .panel { background: var(--card); border: 1px solid var(--line); border-radius: 14px;
+           display: flex; flex-direction: column; min-height: 520px; overflow: hidden; }
+  .panel h2 { margin: 0; padding: 14px 16px; font-size: 15px; border-bottom: 1px solid var(--line);
+              display: flex; justify-content: space-between; align-items: center; }
+  .panel h2 small { color: var(--muted); font-weight: 400; }
+  #log { flex: 1; overflow-y: auto; padding: 16px; display: flex; flex-direction: column; gap: 10px; }
+  .msg { max-width: 85%; padding: 10px 12px; border-radius: 12px; white-space: pre-wrap; word-wrap: break-word; }
+  .msg.you { align-self: flex-end; background: var(--you); color: #fff; border-bottom-right-radius: 4px; }
+  .msg.bot { align-self: flex-start; background: var(--bot); border-bottom-left-radius: 4px; }
+  .msg.team { align-self: flex-start; background: var(--ok-bg); border-bottom-left-radius: 4px; }
+  .meta { font-size: 12px; color: var(--muted); margin-top: 6px; }
+  .badge { display: inline-block; font-size: 11px; padding: 1px 8px; border-radius: 99px;
+           background: var(--line); color: var(--muted); margin-right: 6px; }
+  .badge.pending { background: var(--warn-bg); color: var(--warn); }
+  .badge.ticket { background: var(--ok-bg); color: var(--ok); }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; padding: 0 16px 10px; }
+  .chip { border: 1px solid var(--line); background: transparent; color: var(--ink); border-radius: 99px;
+          padding: 5px 12px; font: inherit; font-size: 13px; cursor: pointer; }
+  .chip:hover { border-color: var(--brand); }
+  form { display: flex; gap: 8px; padding: 12px 16px 16px; border-top: 1px solid var(--line); }
+  input, textarea { flex: 1; font: inherit; color: var(--ink); background: var(--bg);
+                    border: 1px solid var(--line); border-radius: 10px; padding: 10px 12px; }
+  textarea { width: 100%; min-height: 120px; resize: vertical; }
+  button.main { border: 0; border-radius: 10px; padding: 10px 16px; font: inherit; font-weight: 600;
+                background: var(--brand); color: var(--brand-ink); cursor: pointer; }
+  button.main:disabled { opacity: .5; cursor: default; }
+  button.ghost { border: 1px solid var(--line); background: transparent; color: var(--ink);
+                 border-radius: 10px; padding: 9px 14px; font: inherit; cursor: pointer; }
+  #review { flex: 1; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+  .empty { color: var(--muted); margin: auto; text-align: center; max-width: 280px; }
+  .label { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .04em; }
+  .quote { background: var(--bg); border-radius: 10px; padding: 10px 12px; }
+  .actions { display: flex; gap: 8px; flex-wrap: wrap; }
+  footer { max-width: 1100px; margin: 0 auto; padding: 0 16px 24px; color: var(--muted); font-size: 13px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SupportPilot: AI customer support demo</h1>
+  <p>Chat as a customer of <strong>NovaCart</strong>, a sample online store. Risky messages go to the support team on the right for approval.</p>
+</header>
+
+<main class="grid">
+  <section class="panel">
+    <h2>Customer chat <button class="ghost" id="reset" type="button">New conversation</button></h2>
+    <div id="log" aria-live="polite"></div>
+    <div class="chips" id="chips"></div>
+    <form id="form">
+      <input id="input" maxlength="300" placeholder="Type a message…" autocomplete="off" aria-label="Your message">
+      <button class="main" id="send">Send</button>
+    </form>
+  </section>
+
+  <section class="panel">
+    <h2>Support team <small>human review</small></h2>
+    <div id="review"><p class="empty">When a customer reports a problem, the AI writes a draft here. A person approves, edits or rejects it before anything is sent.</p></div>
+  </section>
+</main>
+
+<footer>Sample data: order <strong>4521</strong> belongs to <strong>ravi@example.com</strong>. This demo uses made-up orders and policies.</footer>
+
+<script>
+const SUGGESTIONS = [
+  "Where is order 4521?",
+  "ravi@example.com",
+  "How long do I have to return headphones?",
+  "My parcel arrived broken!",
+];
+
+const log = document.getElementById("log");
+const form = document.getElementById("form");
+const input = document.getElementById("input");
+const send = document.getElementById("send");
+const review = document.getElementById("review");
+
+function newSessionId() {
+  const random = (self.crypto && crypto.randomUUID)
+    ? crypto.randomUUID()
+    : Math.random().toString(36).slice(2) + Date.now().toString(36);
+  return "demo-" + random;
+}
+
+function loadSessionId() {
+  try {
+    let id = sessionStorage.getItem("sp-demo-session");
+    if (!id) { id = newSessionId(); sessionStorage.setItem("sp-demo-session", id); }
+    return id;
+  } catch (error) {
+    return newSessionId();
+  }
+}
+
+let sessionId = loadSessionId();
+
+function addMessage(kind, text, metaParts = []) {
+  const bubble = document.createElement("div");
+  bubble.className = "msg " + kind;
+  bubble.textContent = text;
+  if (metaParts.length) {
+    const meta = document.createElement("div");
+    meta.className = "meta";
+    for (const part of metaParts) {
+      if (part.badge) {
+        const badge = document.createElement("span");
+        badge.className = "badge " + (part.kind || "");
+        badge.textContent = part.badge;
+        meta.appendChild(badge);
+      } else {
+        meta.appendChild(document.createTextNode(part.text));
+      }
+    }
+    bubble.appendChild(meta);
+  }
+  log.appendChild(bubble);
+  log.scrollTop = log.scrollHeight;
+}
+
+async function postJson(url, body) {
+  const response = await fetch(url, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(body),
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) {
+    const detail = typeof data.detail === "string" ? data.detail : "Something went wrong. Please try again.";
+    throw new Error(detail);
+  }
+  return data;
+}
+
+function describe(result) {
+  const parts = [];
+  if (result.status === "pending_review") parts.push({ badge: "waiting for support team", kind: "pending" });
+  if (result.status === "ticket_created") parts.push({ badge: "ticket " + result.ticket_id, kind: "ticket" });
+  for (const source of result.sources || []) {
+    parts.push({ text: "Source: " + source.source + " › " + source.section + "  " });
+  }
+  return parts;
+}
+
+async function sendMessage(text) {
+  text = text.trim();
+  if (!text) return;
+  addMessage("you", text);
+  input.value = "";
+  send.disabled = true;
+  try {
+    const result = await postJson("/demo-api/chat", { session_id: sessionId, message: text });
+    addMessage("bot", result.reply, describe(result));
+    if (result.status === "pending_review") await loadReview();
+  } catch (error) {
+    addMessage("bot", error.message);
+  } finally {
+    send.disabled = false;
+    input.focus();
+  }
+}
+
+function showEmptyReview() {
+  review.replaceChildren();
+  const empty = document.createElement("p");
+  empty.className = "empty";
+  empty.textContent = "No drafts waiting. Try sending “My parcel arrived broken!”";
+  review.appendChild(empty);
+}
+
+async function loadReview() {
+  const response = await fetch("/demo-api/review/" + encodeURIComponent(sessionId));
+  if (!response.ok) { showEmptyReview(); return; }
+  const pending = await response.json();
+
+  review.replaceChildren();
+  const said = document.createElement("div");
+  said.innerHTML = '<div class="label">Customer said</div>';
+  const quote = document.createElement("div");
+  quote.className = "quote";
+  quote.textContent = pending.customer_message;
+  said.appendChild(quote);
+
+  const draftLabel = document.createElement("div");
+  draftLabel.className = "label";
+  draftLabel.textContent = "AI draft (you can edit it)";
+  const draft = document.createElement("textarea");
+  draft.value = pending.draft || "";
+  draft.maxLength = 500;
+
+  const actions = document.createElement("div");
+  actions.className = "actions";
+  const approve = makeButton("Approve", "main", () => decide("approve"));
+  const edit = makeButton("Send my edit", "ghost", () => decide("edit", draft.value));
+  const reject = makeButton("Reject", "ghost", () => decide("reject"));
+  actions.append(approve, edit, reject);
+
+  review.append(said, draftLabel, draft, actions);
+}
+
+function makeButton(text, style, onClick) {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.className = style === "main" ? "main" : "ghost";
+  button.textContent = text;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+async function decide(action, text = "") {
+  review.querySelectorAll("button").forEach((button) => (button.disabled = true));
+  try {
+    const result = await postJson("/demo-api/review", { session_id: sessionId, action, text });
+    addMessage("team", result.reply, describe(result));
+    showEmptyReview();
+  } catch (error) {
+    addMessage("bot", error.message);
+    review.querySelectorAll("button").forEach((button) => (button.disabled = false));
+  }
+}
+
+for (const suggestion of SUGGESTIONS) {
+  const chip = document.createElement("button");
+  chip.type = "button";
+  chip.className = "chip";
+  chip.textContent = suggestion;
+  chip.addEventListener("click", () => sendMessage(suggestion));
+  document.getElementById("chips").appendChild(chip);
+}
+
+form.addEventListener("submit", (event) => { event.preventDefault(); sendMessage(input.value); });
+
+document.getElementById("reset").addEventListener("click", () => {
+  sessionId = newSessionId();
+  try { sessionStorage.setItem("sp-demo-session", sessionId); } catch (error) {}
+  log.replaceChildren();
+  showEmptyReview();
+  addMessage("bot", "Hi! I'm NovaCart's support assistant. Ask me about an order, returns, delivery or payments.");
+});
+
+addMessage("bot", "Hi! I'm NovaCart's support assistant. Ask me about an order, returns, delivery or payments.");
+loadReview();
+</script>
+</body>
+</html>

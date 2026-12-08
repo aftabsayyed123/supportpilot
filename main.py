@@ -1,6 +1,9 @@
 from typing import Literal
 
 from fastapi import Depends, HTTPException
+from fastapi import Path as ApiPath
+from fastapi import Request
+from fastapi.staticfiles import StaticFiles
 from openai import APIError
 from pydantic import BaseModel, Field
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
@@ -21,6 +24,7 @@ from pydantic import BaseModel, Field
 from qdrant_client.http.exceptions import ResponseHandlingException, UnexpectedResponse
 
 from classify import EmailClassification, classify_email
+from demo_limits import DailyCap, TokenBucket
 from logging_setup import setup_logging
 from rag import Answer, answer_question
 from usage import start_request_usage
@@ -215,3 +219,57 @@ async def log_requests(request, call_next):
         **totals,
     })
     return response
+
+
+# ---------- public client demo ----------
+
+DEMO_DAILY_LIMIT = int(os.getenv("DEMO_DAILY_LIMIT", "300"))
+DEMO_ID_PATTERN = r"^demo-[\w-]{8,59}$"
+
+demo_bucket = TokenBucket(capacity=10, refill_per_second=1 / 30)
+demo_daily = DailyCap(DEMO_DAILY_LIMIT)
+
+
+class DemoChatRequest(BaseModel):
+    session_id: str = Field(pattern=DEMO_ID_PATTERN)
+    message: str = Field(min_length=1, max_length=300)
+
+
+class DemoReviewRequest(BaseModel):
+    session_id: str = Field(pattern=DEMO_ID_PATTERN)
+    action: Literal["approve", "edit", "reject"]
+    text: str = Field(default="", max_length=500)
+
+
+def client_ip(request: Request) -> str:
+    forwarded = request.headers.get("x-forwarded-for", "")
+    first = forwarded.split(",")[0].strip()
+    if first:
+        return first
+    return request.client.host if request.client else "unknown"
+
+
+def check_demo_limits(request: Request) -> None:
+    if not demo_bucket.allow(client_ip(request)):
+        raise HTTPException(status_code=429, detail="You're sending messages quickly. Please wait a minute and try again.")
+    if not demo_daily.allow():
+        raise HTTPException(status_code=429, detail="The demo has reached today's limit. Please try again tomorrow.")
+
+
+@app.post("/demo-api/chat", response_model=ChatResponse)
+def demo_chat(body: DemoChatRequest, request: Request):
+    check_demo_limits(request)
+    return chat(ChatRequest(customer_id=body.session_id, message=body.message))
+
+
+@app.get("/demo-api/review/{session_id}", response_model=PendingReview)
+def demo_get_review(session_id: str = ApiPath(pattern=DEMO_ID_PATTERN)):
+    return get_review(session_id)
+
+
+@app.post("/demo-api/review", response_model=ChatResponse)
+def demo_submit_review(body: DemoReviewRequest):
+    return submit_review(body.session_id, ReviewRequest(action=body.action, text=body.text))
+
+
+app.mount("/demo", StaticFiles(directory="site", html=True), name="demo")
